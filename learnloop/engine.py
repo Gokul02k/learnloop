@@ -16,6 +16,7 @@ MIN_SECONDS, MAX_SECONDS = 3 * 60, 50 * 60
 MAX_TRANSCRIPT_CHARS = 60_000
 XP_CORRECT, XP_PASS, XP_REVIEW = 10, 20, 5
 DONE = ("passed", "skipped")
+DEMO_SUMMARY = "Demo mode: add an AI model in Settings for summaries and real quizzes."
 MAX_TITLE_CHARS, MAX_TUTOR_CHARS, TUTOR_HISTORY = 120, 2000, 10
 LEARNED_CARD_DAYS = 4  # a question answered correctly first comes back after this many days
 
@@ -294,6 +295,10 @@ class Engine:
         lessons = path["lessons"]
         position = len(lessons)
         if after_lesson_id:
+            try:
+                after_lesson_id = int(after_lesson_id)
+            except (TypeError, ValueError):
+                raise UserError("Choose where the new topic goes.") from None
             after = next((l for l in lessons if l["id"] == after_lesson_id), None)
             if not after:
                 raise UserError("The lesson to place it after no longer exists.")
@@ -370,6 +375,7 @@ class Engine:
                 "summary": l["summary"], "key_points": json.loads(l["key_points"]),
                 "note": l["note"], "origin": l["origin"], "chat": self._chat(lesson_id),
                 "question_count": len(self._questions(lesson_id)),
+                "needs_prepare": self._needs_prepare(l),
                 "ai_enabled": self._ai_ready(),
                 "demo": not self.db.get_setting("provider")}
 
@@ -434,7 +440,7 @@ class Engine:
         llm = self._llm_factory()
         if llm is None:
             questions = quiz.offline_questions(transcript, seed=lesson["attempts"])
-            summary, points = "Demo mode: add an AI model in Settings for summaries and real quizzes.", []
+            summary, points = DEMO_SUMMARY, []
             note = None
         else:
             if len(transcript) > MAX_TRANSCRIPT_CHARS:
@@ -480,12 +486,19 @@ class Engine:
         self.db.run("UPDATE lessons SET summary=?, key_points=?, note=? WHERE id=?",
                     (summary, json.dumps(points, ensure_ascii=False), note, lesson_id))
 
+    def _needs_prepare(self, lesson: dict) -> bool:
+        """No video, no quiz, or demo-mode content that a now-connected AI model should replace."""
+        if not lesson["video_id"] or not self._questions(lesson["id"]):
+            return True
+        return lesson["summary"] == DEMO_SUMMARY and self._ai_ready()
+
     def prepare_lesson(self, lesson_id: int) -> dict:
-        """Make sure the lesson has a video and a quiz, then return it."""
+        """Make sure the lesson has a video and an up-to-date quiz, then return it."""
         lesson = self._lesson(lesson_id)
         if not lesson["video_id"]:
             self._choose_video(lesson)
-        if not self._questions(lesson_id):
+            lesson = self._lesson(lesson_id)
+        if self._needs_prepare(lesson):
             self._generate_quiz(lesson_id)
         return self.lesson_view(lesson_id)
 
@@ -576,6 +589,7 @@ class Engine:
             next_id, completed = (nxt["id"], False) if nxt else (None, True)
         return {"correct": correct, "total": total, "pct": pct, "passed": passed, "pass_pct": PASS_PCT,
                 "xp": xp, "results": results, "next_lesson_id": next_id, "path_completed": completed,
+                "reviews_all": keep_learned,
                 "can_catch_up": not passed and lesson["status"] not in DONE and lesson["origin"] != "catchup",
                 "path_id": lesson["path_id"], "stats": self.stats()}
 

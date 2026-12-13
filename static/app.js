@@ -48,10 +48,11 @@ function loading(msg) {
   show(h("div", { class: "loading" }, h("div", { class: "spinner" }), h("p", {}, msg),
     h("p", { class: "muted small" }, "This can take up to a minute.")));
 }
-function failure(err, backHref) {
+// retry: what "Try again" does; by default it reloads the current screen.
+function failure(err, backHref, retry) {
   show(h("div", { class: "notice error" }, h("strong", {}, "That didn't work. "), err.message),
     h("div", { class: "row" },
-      h("button", { class: "primary", onclick: route }, "Try again"),
+      h("button", { class: "primary", onclick: retry || route }, "Try again"),
       h("a", { class: "btn", href: backHref || "#/" }, "Back")));
 }
 function minutes(s) { return s ? `${Math.round(s / 60)} min` : ""; }
@@ -251,7 +252,10 @@ function drawPath(p) {
   const origin = (l) => l.origin === "user" ? h("span", { class: "tag soft" }, "Added by you")
     : l.origin === "catchup" ? h("span", { class: "tag soft" }, "Catch-up") : null;
   const controls = (l, i) => {
-    if (l.status === "passed") return null;
+    const remove = l.origin !== "plan" ? h("button", { class: "danger", onclick: () => {
+      if (confirm(`Remove "${l.title}" and its quiz progress?`)) edit("DELETE", `/api/lessons/${l.id}`)();
+    } }, "Remove") : null;
+    if (l.status === "passed") return remove ? h("div", { class: "row edit-row" }, remove) : null;
     const above = p.lessons[i - 1], below = p.lessons[i + 1];
     return h("div", { class: "row edit-row" },
       l.status === "skipped"
@@ -261,9 +265,7 @@ function drawPath(p) {
         onclick: edit("POST", `/api/lessons/${l.id}/move`, { direction: "up" }) }, "↑"),
       h("button", { "aria-label": `Move ${l.title} down`, disabled: !below || below.status === "passed",
         onclick: edit("POST", `/api/lessons/${l.id}/move`, { direction: "down" }) }, "↓"),
-      l.origin !== "plan" ? h("button", { class: "danger", onclick: () => {
-        if (confirm(`Remove "${l.title}" and its quiz progress?`)) edit("DELETE", `/api/lessons/${l.id}`)();
-      } }, "Remove") : null);
+      remove);
   };
   let addForm = null;
   if (editing) {
@@ -319,7 +321,7 @@ function drawPath(p) {
 async function lessonScreen(id) {
   const token = ++renderToken;
   let l = await api("GET", `/api/lessons/${id}`);
-  if (!l.video || !l.question_count) {
+  if (l.needs_prepare) {
     loading(l.video ? "Writing your quiz…" : "Finding the best video and writing your quiz…");
     l = await api("POST", `/api/lessons/${id}/prepare`, {});
     if (token !== renderToken) return;
@@ -431,23 +433,26 @@ function resultScreen(id, r) {
   const requiz = async () => {
     loading("Writing new questions…");
     try { await api("POST", `/api/lessons/${id}/requiz`, {}); location.hash = `#/quiz/${id}`; route(); }
-    catch (e) { failure(e, `#/lesson/${id}`); }
+    catch (e) { failure(e, `#/lesson/${id}`, requiz); }
   };
   const catchUp = async () => {
     loading("Planning a catch-up lesson…");
     try { location.hash = `#/lesson/${(await api("POST", `/api/lessons/${id}/catchup`, {})).lesson_id}`; }
-    catch (e) { failure(e, `#/lesson/${id}`); }
+    catch (e) { failure(e, `#/lesson/${id}`, catchUp); }
   };
   const missed = r.results.filter((x) => !x.correct);
+  const plural = `${missed.length} missed question${missed.length === 1 ? "" : "s"}`;
+  // Demo mode keeps only missed questions for review (reviews_all is false).
+  const reviewNote = missed.length
+    ? `${plural} will come back in Review from tomorrow${r.reviews_all ? "; the rest return later." : "."}`
+    : r.reviews_all ? "These questions will come back in Review in a few days so they stick." : null;
   show(
     h("div", { class: "card", style: "text-align:center" },
       h("div", { class: "score " + (r.passed ? "pass" : "fail") }, `${r.pct}%`),
       h("h2", { style: "margin-top:10px" }, r.path_completed ? "Path complete!" : r.passed ? "Lesson passed" : "Not there yet"),
       h("p", { class: "muted" }, `${r.correct} of ${r.total} correct · +${r.xp} XP`,
         r.passed ? "" : ` · you need ${r.pass_pct}% to unlock the next lesson`),
-      h("p", { class: "small muted" }, missed.length
-        ? `${missed.length} missed question${missed.length === 1 ? "" : "s"} will come back in Review from tomorrow; the rest return later.`
-        : "These questions will come back in Review in a few days so they stick."),
+      reviewNote ? h("p", { class: "small muted" }, reviewNote) : null,
       h("div", { class: "row", style: "justify-content:center;margin-top:8px" },
         r.passed && r.next_lesson_id ? h("a", { class: "btn primary", href: `#/lesson/${r.next_lesson_id}` }, "Next lesson") : null,
         !r.passed ? h("a", { class: "btn primary", href: `#/lesson/${id}` }, "Rewatch the video") : null,

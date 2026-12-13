@@ -10,7 +10,7 @@ from learnloop import quiz, sm2
 from learnloop.db import DB
 from learnloop.engine import Engine, UserError
 from learnloop.llm import LLMError, extract_json
-from learnloop.youtube import clock_duration, iso_duration, parse_results_page, parse_video_id
+from learnloop.youtube import YouTubeError, clock_duration, iso_duration, parse_results_page, parse_video_id
 
 TRANSCRIPT = ("Variables store values in memory so programs can reuse them later. "
               "Functions package instructions together under a single reusable name. ") * 12
@@ -133,6 +133,16 @@ class SmallTests(unittest.TestCase):
         html = 'x var ytInitialData = {"a": [{"videoRenderer": {"videoId": "abcdefghijk", "title": {"runs": [{"text": "T"}]}, "ownerText": {"runs": [{"text": "C"}]}, "lengthText": {"simpleText": "10:00"}}}]};</script>'
         self.assertEqual(parse_results_page(html),
                          [{"id": "abcdefghijk", "title": "T", "channel": "C", "duration_s": 600}])
+
+    def test_results_page_that_is_cut_off_is_a_youtube_error(self):
+        with self.assertRaises(YouTubeError):
+            parse_results_page('var ytInitialData = {"a": [{"videoRenderer": {"videoId": "abc')
+
+    def test_results_page_with_null_fields_still_lists_the_video(self):
+        html = ('var ytInitialData = {"a": [{"videoRenderer": {"videoId": "abcdefghijk", '
+                '"title": {"runs": [{"text": "T"}]}, "ownerText": null, "lengthText": null}}]};')
+        self.assertEqual(parse_results_page(html),
+                         [{"id": "abcdefghijk", "title": "T", "channel": "", "duration_s": 0}])
 
     def test_results_page_without_var_keyword(self):
         html = ('<script>window.x = 1; ytInitialData = {"a": [{"videoRenderer": {"videoId": "abcdefghijk", '
@@ -329,6 +339,15 @@ class EditTests(unittest.TestCase):
         self.assertEqual([l["position"] for l in view["lessons"]], [0, 1, 2])
         self.assertEqual([l["title"] for l in view["lessons"]], ["Variables", "Functions", "Closures"])
 
+    def test_add_with_a_bad_position_or_title_is_a_user_error(self):
+        for after in ("abc", [1], -5, 99999):
+            with self.assertRaises(UserError):
+                self.e.add_lesson(self.path["id"], "Topic", after)
+        with self.assertRaises(UserError):
+            self.e.add_lesson(self.path["id"], None)
+        view = self.e.add_lesson(self.path["id"], "Topic", str(self.a))  # a numeric string is accepted
+        self.assertEqual(view["lessons"][1]["title"], "Topic")
+
     def test_added_topic_cannot_go_before_the_current_lesson(self):
         self.pass_lesson(self.a)
         with self.assertRaises(UserError):
@@ -477,6 +496,25 @@ class LearnTests(unittest.TestCase):
         self.e._llm_factory = broken
         self.assertFalse(self.e.lesson_view(self.a)["ai_enabled"])
         self.assertTrue(self.submit(True)["passed"])
+
+    def test_result_says_whether_correct_answers_join_review(self):
+        self.assertTrue(self.submit(True)["reviews_all"])
+        e, _ = make_engine(llm=False)
+        lid = e.create_path("Guitar")["lessons"][0]["id"]
+        e.prepare_lesson(lid)
+        self.assertFalse(e.submit_quiz(lid, {})["reviews_all"])
+
+    def test_demo_lesson_is_rebuilt_once_ai_is_connected(self):
+        self.assertFalse(self.e.lesson_view(self.a)["needs_prepare"])
+        e, _ = make_engine(llm=False)
+        lid = e.create_path("Guitar")["lessons"][0]["id"]
+        self.assertTrue(e.lesson_view(lid)["needs_prepare"])  # nothing prepared yet
+        self.assertFalse(e.prepare_lesson(lid)["needs_prepare"])  # demo content is fine in demo mode
+        fake = FakeLLM()
+        e._llm_factory = lambda: fake
+        self.assertTrue(e.lesson_view(lid)["needs_prepare"])
+        rebuilt = e.prepare_lesson(lid)
+        self.assertEqual((rebuilt["note"], rebuilt["question_count"], rebuilt["needs_prepare"]), (NOTE, 6, False))
 
     def test_tutor_needs_an_ai_model(self):
         e, _ = make_engine(llm=False)

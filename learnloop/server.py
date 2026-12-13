@@ -33,7 +33,7 @@ def build_routes(e: Engine) -> list:
         ("GET", r"/api/paths/(\d+)", lambda m, b: e.path_view(i(m))),
         ("DELETE", r"/api/paths/(\d+)", lambda m, b: e.delete_path(i(m)) or {"ok": True}),
         ("POST", r"/api/paths/(\d+)/lessons", lambda m, b: e.add_lesson(
-            i(m), str(b.get("title", "")), int(b["after"]) if b.get("after") else None)),
+            i(m), b.get("title"), b.get("after"))),
         ("GET", r"/api/lessons/(\d+)", lambda m, b: e.lesson_view(i(m))),
         ("DELETE", r"/api/lessons/(\d+)", lambda m, b: e.remove_lesson(i(m))),
         ("POST", r"/api/lessons/(\d+)/skip", lambda m, b: e.skip_lesson(i(m))),

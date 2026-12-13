@@ -79,15 +79,19 @@ def parse_results_page(html: str) -> list[dict]:
     if not m:
         raise YouTubeError("YouTube's results page had an unexpected format. "
                            "Add a YouTube API key in Settings for reliable search.")
-    data = json.JSONDecoder().raw_decode(html[m.end():])[0]
+    try:
+        data = json.JSONDecoder().raw_decode(html[m.end():])[0]
+    except json.JSONDecodeError as e:
+        raise YouTubeError("YouTube's results page could not be read. "
+                           "Add a YouTube API key in Settings for reliable search.") from e
     out = []
     for v in _walk(data, "videoRenderer"):
         try:
             out.append({
                 "id": v["videoId"],
                 "title": "".join(r["text"] for r in v["title"]["runs"]),
-                "channel": "".join(r["text"] for r in v.get("ownerText", {}).get("runs", [])),
-                "duration_s": clock_duration(v.get("lengthText", {}).get("simpleText", "")),
+                "channel": "".join(r["text"] for r in (v.get("ownerText") or {}).get("runs", [])),
+                "duration_s": clock_duration((v.get("lengthText") or {}).get("simpleText", "")),
             })
         except (KeyError, TypeError):
             continue
