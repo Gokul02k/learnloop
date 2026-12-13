@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LearnLoop</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
@@ -18,6 +18,15 @@
 </header>
 <main id="app"></main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="/app.js"></script>
+<!-- On-device engine: active only inside the Android app, idle when the Python server runs the app. -->
+<script src="local/util.js"></script>
+<script src="local/sm2.js"></script>
+<script src="local/quiz.js"></script>
+<script src="local/llm.js"></script>
+<script src="local/youtube.js"></script>
+<script src="local/engine.js"></script>
+<script src="local/router.js"></script>
+<script src="local/boot.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

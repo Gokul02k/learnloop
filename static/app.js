@@ -21,6 +21,8 @@ function h(tag, attrs, ...kids) {
 }
 
 async function api(method, path, body) {
+  // Inside the Android app the engine runs on the device; otherwise the Python server answers.
+  if (window.LL && LL.local) return LL.local.handle(method, path, body);
   const res = await fetch(path, {
     method,
     headers: body !== undefined ? { "Content-Type": "application/json" } : {},
@@ -549,7 +551,38 @@ async function settingsScreen() {
         "Without one the app reads YouTube's public results page, which usually works but can break."),
       h("label", { for: "youtube_key" }, "YouTube Data API key"), ytKey,
       h("div", { class: "row", style: "margin-top:20px" }, h("button", { class: "primary" }, "Save settings"))),
-    h("p", { class: "muted small" }, "Keys are stored only in this app's data folder on your computer and are sent only to the provider you choose."));
+    onDevice() ? deviceCard() : null,
+    h("p", { class: "muted small" }, onDevice()
+      ? "Keys and progress are stored only on this device. Keys are sent only to the provider you choose."
+      : "Keys are stored only in this app's data folder on your computer and are sent only to the provider you choose."));
+}
+
+// True inside the Android app, where the engine runs on the device.
+function onDevice() { return Boolean(window.LL && LL.local); }
+
+// Backup and version, shown only in the Android app.
+function deviceCard() {
+  const version = h("span", { class: "muted small" }, "");
+  LL.local.info().then((i) => { version.textContent = i.version ? `LearnLoop ${i.version}` : ""; });
+  const run = (action, done) => async () => {
+    try {
+      const reply = await action();
+      if (!reply.cancelled) { toast(done); route(); }
+    } catch (e) { toast(e.message); }
+  };
+  return h("div", { class: "card" },
+    h("h2", {}, "This device"),
+    h("p", { class: "muted small" }, "Progress lives on this device only. Save a backup to move it to another phone or keep it safe. ",
+      "Backups do not contain your API keys."),
+    h("div", { class: "row" },
+      h("button", { onclick: run(() => LL.local.exportFile(), "Backup saved") }, "Save a backup"),
+      h("button", { onclick: () => {
+        if (confirm("Load a backup? It replaces the paths and progress on this device.")) {
+          run(() => LL.local.importFile(), "Backup loaded")();
+        }
+      } }, "Load a backup")),
+    h("div", { class: "row", style: "margin-top:14px" }, version,
+      h("a", { class: "small", href: "https://github.com/Gokul02k/learnloop/releases/tag/latest" }, "Get the latest version")));
 }
 
 // ---- router ---------------------------------------------------------------------------

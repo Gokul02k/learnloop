@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.LearnLoop" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ll_bg</item>
+        <item name="android:statusBarColor">@color/ll_bg</item>
+        <item name="android:navigationBarColor">@color/ll_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">@color/ll_accent</item>
+    </style>
+</resources>

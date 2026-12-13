@@ -1,0 +1,59 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "static/**", "tests/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # The engine the app runs, and the Python engine it mirrors.
+      - name: Tests
+        run: |
+          node --test tests/js/engine.test.cjs
+          python3 -m unittest discover -s tests
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build APK
+        run: gradle -p android assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk LearnLoop.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LearnLoop-apk
+          path: LearnLoop.apk
+
+      # A rolling "latest" release so a phone can download the APK directly.
+      - name: Publish latest APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: LearnLoop (latest build)
+          prerelease: true
+          make_latest: false
+          files: LearnLoop.apk
+          body: |
+            LearnLoop build ${{ github.run_number }} from `${{ github.sha }}`.
+            Download **LearnLoop.apk** on your Android phone, open it, and allow "Install unknown apps".

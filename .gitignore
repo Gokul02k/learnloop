@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 # local data: progress and API keys
 data/
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
