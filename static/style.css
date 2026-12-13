@@ -139,3 +139,21 @@ ul.points { margin: 0 0 .8em; padding-left: 1.2em; }
 .msg { padding: 9px 13px; border-radius: 12px; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
 .msg.tutor { align-self: flex-start; background: var(--bg); border: 1px solid var(--line); }
+
+/* phones: one-row header, tabs in a bar at the bottom */
+.chip .short { display: none; }
+@media (max-width: 600px) {
+  /* no backdrop-filter here: it would stop the tab bar from being fixed to the screen */
+  .top { flex-wrap: nowrap; gap: 8px; padding: 8px 16px; backdrop-filter: none; background: var(--bg); }
+  .stats { margin-left: auto; flex-wrap: nowrap; gap: 6px; }
+  .chip { padding: 3px 9px; white-space: nowrap; }
+  .chip .long { display: none; }
+  .chip .short { display: inline; }
+  .top nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; margin: 0; gap: 6px;
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); background: var(--surface);
+    border-top: 1px solid var(--line); }
+  .top nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 4px; }
+  main { padding: 20px 16px 96px; }
+  #toast { bottom: 76px; }
+}

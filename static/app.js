@@ -63,8 +63,10 @@ async function refresh() {
   STATE = await api("GET", "/api/state");
   const s = STATE.stats;
   document.getElementById("stats").replaceChildren(
-    h("span", { class: "chip", title: "Days in a row" }, "🔥 ", h("b", {}, s.streak), " day streak"),
-    h("span", { class: "chip", title: `${s.xp} XP in total` }, "Level ", h("b", {}, s.level), ` · ${s.xp} XP`));
+    // .long parts are hidden on phone-width screens to keep the header on one row.
+    h("span", { class: "chip", title: "Days in a row" }, "🔥 ", h("b", {}, s.streak), h("span", { class: "long" }, " day streak")),
+    h("span", { class: "chip", title: `Level ${s.level}, ${s.xp} XP in total` },
+      h("span", { class: "long" }, "Level "), h("span", { class: "short" }, "Lv "), h("b", {}, s.level), ` · ${s.xp} XP`));
   const nav = document.getElementById("nav-review");
   nav.replaceChildren("Review", s.due_reviews ? h("span", { class: "badge" }, s.due_reviews) : "");
 }
