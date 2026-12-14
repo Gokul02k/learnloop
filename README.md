@@ -32,6 +32,8 @@ quizzes you on what you just watched, and brings it all back before you forget.
 | 🧠 **Reviews that make it stick** | Every question comes back in Review: missed ones tomorrow, the rest in a few days, then further apart |
 | ✂️ **Your path, your rules** | Skip what you know, reorder lessons, add your own topics. Editing never costs an AI call |
 | 🔥 **Streaks and XP** | A daily streak, XP and levels to keep you coming back |
+| 🔔 **A nudge when you need it** | A daily reminder at the time you choose tells you what to continue, and stays quiet if you already studied |
+| 🔄 **Updates itself** | Settings → App version → **Update now** installs the newest build from GitHub |
 | 🔐 **Private by design** | No account, no server. Progress and keys stay on your device and go only to the AI provider you choose |
 | 🆓 **Free to run** | Works with free AI tiers such as Gemini, and has a demo mode that needs no AI at all |
 
@@ -43,6 +45,13 @@ quizzes you on what you just watched, and brings it all back before you forget.
 3. Open LearnLoop, go to **Settings**, and connect an AI model (below).
 
 Everything runs on the phone: there is nothing to host and it works wherever you are.
+
+**Stay current.** Settings checks for a newer build each time you open it. Tap **Update now**;
+the first time, Android asks you to allow LearnLoop to install apps. Your progress is kept.
+
+**Get reminded.** In Settings, turn on **Remind me every day** and pick a time. Android 13
+and later asks you to allow notifications. The reminder can arrive a few minutes late while
+the phone is asleep.
 
 > **One device, one copy of your progress.** Use **Settings → Save a backup** to move it to a
 > new phone or keep it safe, and **Load a backup** to bring it back. Backups never contain

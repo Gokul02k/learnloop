@@ -27,7 +27,11 @@ window.LearnLoopNative = {
       fetch("/dev/http", { method: "POST", body: raw }).then((r) => r.json()).then(reply, (e) => reply({ error: String(e) }));
     } else if (req.op === "export") { window.__exported = req; reply({ ok: true }); }
     else if (req.op === "import") { reply(window.__importText ? { text: window.__importText } : { cancelled: true }); }
-    else if (req.op === "info") { reply({ version: "sim build" }); }
+    else if (req.op === "info") { reply({ version: "sim build", versionCode: 101, manifestUrl: location.origin + "/dev/version.json" }); }
+    else if (req.op === "updateInstall") { window.__installs = (window.__installs || 0) + 1; reply(window.__installs === 1 ? { needsPermission: true } : { ok: true }); }
+    else if (req.op === "reminderGet") { reply(window.__reminder || { enabled: false, hour: 19, minute: 0, allowed: true }); }
+    else if (req.op === "reminderSet") { window.__reminder = { enabled: req.enabled, hour: req.hour, minute: req.minute, allowed: true }; reply({ ok: true }); }
+    else if (req.op === "studySync") { window.__study = req; reply({ ok: true }); }
     else reply({ ok: true });
   },
 };
@@ -47,6 +51,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         rel = self.path.split("?", 1)[0].lstrip("/") or "index.html"
+        if rel == "dev/version.json":  # a published build newer than the simulated app (101)
+            return self._send(200, b'{"versionCode": 107, "build": 7, "notes": "Reminders and updates"}', "application/json")
         full = os.path.realpath(os.path.join(STATIC, rel))
         if not full.startswith(os.path.realpath(STATIC) + os.sep) or not os.path.isfile(full):
             return self._send(404, b"not found", "text/plain")

@@ -61,6 +61,7 @@ function minutes(s) { return s ? `${Math.round(s / 60)} min` : ""; }
 
 async function refresh() {
   STATE = await api("GET", "/api/state");
+  if (onDevice()) LL.local.syncStudy(STATE); // keeps the daily reminder's text current
   const s = STATE.stats;
   document.getElementById("stats").replaceChildren(
     // .long parts are hidden on phone-width screens to keep the header on one row.
@@ -553,6 +554,7 @@ async function settingsScreen() {
         "Without one the app reads YouTube's public results page, which usually works but can break."),
       h("label", { for: "youtube_key" }, "YouTube Data API key"), ytKey,
       h("div", { class: "row", style: "margin-top:20px" }, h("button", { class: "primary" }, "Save settings"))),
+    onDevice() ? reminderCard() : null,
     onDevice() ? deviceCard() : null,
     h("p", { class: "muted small" }, onDevice()
       ? "Keys and progress are stored only on this device. Keys are sent only to the provider you choose."
@@ -562,10 +564,74 @@ async function settingsScreen() {
 // True inside the Android app, where the engine runs on the device.
 function onDevice() { return Boolean(window.LL && LL.local); }
 
-// Backup and version, shown only in the Android app.
+// Daily study reminder, shown only in the Android app.
+function reminderCard() {
+  const on = h("input", { type: "checkbox", id: "remind-on", style: "width:auto" });
+  const time = h("input", { type: "time", id: "remind-time", value: "19:00" });
+  const note = h("p", { class: "muted small", style: "margin-top:10px" });
+  const describe = (r) => {
+    note.textContent = !r.enabled ? "No reminder is set."
+      : !r.allowed ? "Notifications are turned off for LearnLoop. Allow them in Android's settings to get the reminder."
+      : `You'll get a reminder every day at ${LL.device.formatTime(r.hour, r.minute)}, unless you've already studied that day.`;
+  };
+  LL.local.getReminder().then((r) => {
+    on.checked = Boolean(r.enabled);
+    if (Number.isInteger(r.hour)) time.value = LL.device.formatTime(r.hour, r.minute);
+    describe(r);
+  });
+  return h("form", { class: "card", onsubmit: async (e) => {
+    e.preventDefault();
+    const t = LL.device.parseTime(time.value);
+    if (!t) { toast("Choose a time for the reminder."); return; }
+    await LL.local.setReminder(on.checked, t.hour, t.minute);
+    toast(on.checked ? "Reminder saved" : "Reminder turned off");
+    // Android may be showing its "allow notifications" prompt; read the result a moment later.
+    describe(await LL.local.getReminder());
+    setTimeout(async () => describe(await LL.local.getReminder()), 4000);
+  } },
+    h("h2", {}, "Study reminder"),
+    h("p", { class: "muted small" }, "A daily notification that tells you what to continue."),
+    h("div", { class: "row" },
+      h("label", { for: "remind-on", class: "row", style: "margin:0;gap:8px;font-weight:600" }, on, "Remind me every day"),
+      h("div", { style: "width:140px" }, h("label", { for: "remind-time", style: "margin:0 0 4px" }, "At"), time)),
+    h("div", { class: "row", style: "margin-top:14px" }, h("button", { class: "primary" }, "Save reminder")),
+    note);
+}
+
+// Updates, backup and version, shown only in the Android app.
 function deviceCard() {
   const version = h("span", { class: "muted small" }, "");
   LL.local.info().then((i) => { version.textContent = i.version ? `LearnLoop ${i.version}` : ""; });
+  const updateNote = h("p", { class: "muted small", style: "margin:10px 0 0" });
+  const updateRow = h("div", { class: "row", style: "margin-top:14px" });
+  const install = async (button) => {
+    button.disabled = true; button.textContent = "Downloading…";
+    try {
+      const r = await LL.local.installUpdate();
+      updateNote.textContent = r.needsPermission
+        ? "Allow LearnLoop to install apps on the screen that opened, then come back and tap Update now again."
+        : r.upToDate ? "You already have the latest version."
+        : "Android's installer is opening. Tap Update there to finish.";
+    } catch (e) { updateNote.textContent = e.message; }
+    button.disabled = false; button.textContent = "Update now";
+  };
+  const check = async () => {
+    updateNote.textContent = "Checking…";
+    try {
+      const u = await LL.local.checkUpdate();
+      if (!u.available) {
+        updateNote.textContent = "You have the latest version.";
+        updateRow.replaceChildren(checkButton);
+        return;
+      }
+      updateNote.textContent = `Build ${u.build} is available${u.notes ? `: ${u.notes}` : "."}`;
+      const go = h("button", { class: "primary", onclick: () => install(go) }, "Update now");
+      updateRow.replaceChildren(go, checkButton);
+    } catch (e) { updateNote.textContent = e.message; }
+  };
+  const checkButton = h("button", { onclick: check }, "Check for updates");
+  updateRow.append(checkButton);
+  check();
   const run = (action, done) => async () => {
     try {
       const reply = await action();
@@ -583,8 +649,8 @@ function deviceCard() {
           run(() => LL.local.importFile(), "Backup loaded")();
         }
       } }, "Load a backup")),
-    h("div", { class: "row", style: "margin-top:14px" }, version,
-      h("a", { class: "small", href: "https://github.com/Gokul02k/learnloop/releases/tag/latest" }, "Get the latest version")));
+    h("h3", { style: "margin-top:22px" }, "App version"),
+    version, updateRow, updateNote);
 }
 
 // ---- router ---------------------------------------------------------------------------

@@ -88,6 +88,7 @@ class MainActivity : Activity() {
             override fun onHideCustomView() = leaveFullscreen()
         }
 
+        Reminder.schedule(this) // in case the alarm was lost (the app was force-stopped)
         bridge = Bridge(this)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             // Only pages from the app's own origin get the bridge; the YouTube frame does not.

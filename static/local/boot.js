@@ -67,6 +67,32 @@
   LL.local = {
     handle: async (method, path, body) => (await ready)(method, path, body),
     info: () => call("info", {}),
+
+    // ---- updates: the APK on the repository's "latest" release ----
+    /** Resolves {available, build, notes, installed} or throws when the check fails. */
+    checkUpdate: async () => {
+      const info = await call("info", {});
+      let res;
+      try { res = await LL.http("GET", info.manifestUrl, { "Cache-Control": "no-cache" }, ""); }
+      catch (e) { throw new Error("Could not check for updates. Check your connection."); }
+      if (res.status >= 400) throw new Error("No published build was found yet.");
+      return { ...LL.device.updateStatus(info.versionCode, res.body), installed: info.version };
+    },
+    /** Downloads the new build and opens Android's installer.
+     *  Resolves {ok} | {needsPermission} | {upToDate}, or throws. */
+    installUpdate: async () => {
+      const reply = await call("updateInstall", {});
+      if (reply.error) throw new Error(reply.error);
+      return reply;
+    },
+
+    // ---- daily study reminder ----
+    /** Resolves {enabled, hour, minute, allowed}; allowed = notifications are permitted. */
+    getReminder: () => call("reminderGet", {}),
+    setReminder: (enabled, hour, minute) => call("reminderSet", { enabled, hour, minute }),
+    /** Tells the phone what the reminder should say, and whether today's study is done. */
+    syncStudy: (state) => call("studySync", { text: LL.device.reminderText(state),
+      studiedToday: state.stats.xp_today > 0 }),
     openUrl: (url) => call("open", { url }),
     /** Let the learner choose where to save a backup. Resolves {ok} or {cancelled}. */
     exportFile: async () => {

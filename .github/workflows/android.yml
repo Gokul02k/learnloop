@@ -40,6 +40,20 @@ jobs:
       - name: Rename APK
         run: cp android/app/build/outputs/apk/release/app-release.apk LearnLoop.apk
 
+      # Read by the app's "Check for updates". versionCode must match android/app/build.gradle.kts.
+      - name: Version manifest
+        run: |
+          notes="$(git log -1 --format=%s)"
+          jq -n \
+            --argjson versionCode "$((100 + GITHUB_RUN_NUMBER))" \
+            --argjson build "$GITHUB_RUN_NUMBER" \
+            --arg sha "${GITHUB_SHA::7}" \
+            --arg notes "$notes" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --argjson size "$(stat -c %s LearnLoop.apk)" \
+            '{versionCode: $versionCode, build: $build, sha: $sha, notes: $notes, date: $date, size: $size}' > version.json
+          cat version.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: LearnLoop-apk
@@ -53,7 +67,11 @@ jobs:
           name: LearnLoop (latest build)
           prerelease: true
           make_latest: false
-          files: LearnLoop.apk
+          # APK first, then the manifest, so the app never sees a version the APK doesn't have yet.
+          files: |
+            LearnLoop.apk
+            version.json
           body: |
             LearnLoop build ${{ github.run_number }} from `${{ github.sha }}`.
-            Download **LearnLoop.apk** on your Android phone, open it, and allow "Install unknown apps".
+            Installed apps can update from **Settings → App version → Update now**.
+            First install: download **LearnLoop.apk** on your Android phone, open it, and allow "Install unknown apps".

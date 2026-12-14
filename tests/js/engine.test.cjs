@@ -404,3 +404,31 @@ test("export leaves out keys; import restores progress and keeps this device's k
   assert.throws(() => other.importData("not json"), LL.UserError);
   assert.throws(() => other.importData('{"hello": 1}'), LL.UserError);
 });
+
+test("update check compares the installed build with the published one", () => {
+  const manifest = JSON.stringify({ versionCode: 105, build: 5, sha: "abc1234", notes: "Fix the tabs\n\nMore detail", date: "2026-12-14T00:00:00Z", size: 1700000 });
+  assert.deepEqual(LL.device.updateStatus(103, manifest), { available: true, build: 5, notes: "Fix the tabs", versionCode: 105 });
+  assert.equal(LL.device.updateStatus(105, manifest).available, false);
+  assert.equal(LL.device.updateStatus(106, manifest).available, false);
+  for (const bad of ["Not Found", "{}", '{"versionCode": "x"}', ""]) {
+    assert.throws(() => LL.device.updateStatus(103, bad), /update information/);
+  }
+});
+
+test("reminder text names the path in progress and the reviews waiting", () => {
+  const base = { stats: { due_reviews: 0, xp_today: 0 }, paths: [] };
+  assert.equal(LL.device.reminderText(base), "Pick a topic and start a learning path.");
+  const paths = [{ topic: "Done one", done: 3, total: 3 }, { topic: "Rust basics", done: 1, total: 8 }];
+  assert.equal(LL.device.reminderText({ ...base, paths }), "Continue “Rust basics”: lesson 2 of 8.");
+  assert.equal(LL.device.reminderText({ stats: { due_reviews: 1, xp_today: 0 }, paths }),
+    "Continue “Rust basics”: lesson 2 of 8. 1 review question is waiting.");
+  assert.equal(LL.device.reminderText({ stats: { due_reviews: 4, xp_today: 0 }, paths: [paths[0]] }),
+    "4 review questions are waiting.");
+});
+
+test("reminder time is validated", () => {
+  assert.deepEqual(LL.device.parseTime("07:05"), { hour: 7, minute: 5 });
+  assert.deepEqual(LL.device.parseTime("23:59"), { hour: 23, minute: 59 });
+  for (const bad of ["", "24:00", "7:5", "12:60", "noon", null]) assert.equal(LL.device.parseTime(bad), null);
+  assert.equal(LL.device.formatTime(7, 5), "07:05");
+});

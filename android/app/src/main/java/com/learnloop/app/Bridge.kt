@@ -1,7 +1,10 @@
 package com.learnloop.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
@@ -22,13 +25,18 @@ import java.util.concurrent.Executors
  *   export  {name, text}                 -> {ok} or {cancelled} or {error}   (save a backup file)
  *   import  {}                           -> {text} or {cancelled} or {error} (read a backup file)
  *   open    {url}                        -> {ok}
- *   info    {}                           -> {version}
+ *   info    {}                           -> {version, versionCode, manifestUrl}
+ *   updateInstall {}                     -> {ok} or {needsPermission} or {upToDate} or {error}
+ *   reminderGet {}                       -> {enabled, hour, minute, allowed}
+ *   reminderSet {enabled, hour, minute}  -> {ok}
+ *   studySync {text, studiedToday}       -> {ok}   (wording for the next reminder)
  */
 class Bridge(private val activity: MainActivity) : WebViewCompat.WebMessageListener {
 
     private companion object {
         const val REQUEST_EXPORT = 41
         const val REQUEST_IMPORT = 42
+        const val REQUEST_NOTIFY = 43
         const val MAX_IMPORT_BYTES = 64 * 1024 * 1024
     }
 
@@ -54,7 +62,25 @@ class Bridge(private val activity: MainActivity) : WebViewCompat.WebMessageListe
         val id = request.optString("id")
         when (request.optString("op")) {
             "http" -> io.execute { send(replyProxy, id, http(request)) }
-            "info" -> send(replyProxy, id, JSONObject().put("version", BuildConfig.VERSION_NAME))
+            "info" -> send(
+                replyProxy, id,
+                JSONObject()
+                    .put("version", BuildConfig.VERSION_NAME)
+                    .put("versionCode", Updater.versionCode(activity))
+                    .put("manifestUrl", Updater.MANIFEST_URL),
+            )
+            "updateInstall" -> io.execute { send(replyProxy, id, Updater.downloadAndInstall(activity)) }
+            "reminderGet" -> send(replyProxy, id, Reminder.get(activity))
+            "reminderSet" -> {
+                val enabled = request.optBoolean("enabled")
+                Reminder.set(activity, enabled, request.optInt("hour", 19), request.optInt("minute", 0))
+                if (enabled) askToNotify()
+                send(replyProxy, id, JSONObject().put("ok", true))
+            }
+            "studySync" -> {
+                Reminder.sync(activity, request.optString("text"), request.optBoolean("studiedToday"))
+                send(replyProxy, id, JSONObject().put("ok", true))
+            }
             "open" -> send(replyProxy, id, JSONObject().put("ok", activity.openExternal(request.optString("url"))))
             "export" -> pickFile(
                 FileRequest(id, replyProxy, request.optString("text")),
@@ -71,6 +97,13 @@ class Bridge(private val activity: MainActivity) : WebViewCompat.WebMessageListe
             )
             else -> send(replyProxy, id, JSONObject().put("error", "Unknown request."))
         }
+    }
+
+    /** Android 13+ shows its "allow notifications" prompt the first time this is asked. */
+    private fun askToNotify() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFY)
     }
 
     private fun send(reply: JavaScriptReplyProxy, id: String, data: JSONObject) {
